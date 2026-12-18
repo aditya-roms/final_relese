@@ -1,0 +1,44 @@
+name: Upload Release to SourceForge
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag"
+        required: true
+        default: "CrDroid-13.2-6.12k"
+      sf_path:
+        description: "Relative path under /home/frs/project/aditya-roms/"
+        required: true
+        default: "CrDroid/crDroid-13.2"
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download GitHub Release Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/release_assets
+          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" --dir /tmp/release_assets
+          ls -lh /tmp/release_assets
+
+      - name: Setup SourceForge SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf "%s\n" "${{ secrets.SF_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Upload to SourceForge FRS
+        run: |
+          sftp -o StrictHostKeyChecking=no -i ~/.ssh/id_ed25519 adityaprasad201@frs.sourceforge.net <<EOF || true
+          mkdir /home/frs/project/aditya-roms/${{ inputs.sf_path }}
+          EOF
+          rsync -avP -e "ssh -o StrictHostKeyChecking=no -i ~/.ssh/id_ed25519" /tmp/release_assets/ "adityaprasad201@frs.sourceforge.net:/home/frs/project/aditya-roms/${{ inputs.sf_path }}/"
+
+      - name: Verify SourceForge Files
+        run: |
+          sftp -o StrictHostKeyChecking=no -i ~/.ssh/id_ed25519 adityaprasad201@frs.sourceforge.net <<EOF
+          ls -la /home/frs/project/aditya-roms/${{ inputs.sf_path }}/
+          EOF
